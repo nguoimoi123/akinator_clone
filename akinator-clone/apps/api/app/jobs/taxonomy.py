@@ -8,9 +8,14 @@ from enum import Enum
 
 
 class AttributeKey(str, Enum):
-    """Normalized attribute keys."""
     IS_REAL = "is_real"
     IS_FICTIONAL = "is_fictional"
+    IS_ALIVE = "is_alive"
+    IS_VILLAIN = "is_villain"
+    IS_PROTAGONIST = "is_protagonist"
+    HAS_SUPERPOWER = "has_superpower"
+    HAS_MAGIC = "has_magic"
+    IS_ANIMATED = "is_animated"
     IS_ACTOR = "is_actor"
     IS_MUSICIAN = "is_musician"
     IS_POLITICIAN = "is_politician"
@@ -27,12 +32,13 @@ class AttributeKey(str, Enum):
     MEDIUM = "medium"
     BIRTH_YEAR = "birth_year"
     DEATH_YEAR = "death_year"
+    ERA = "era"
+    REGION = "region"
+    AWARD = "award"
 
 
 class WikidataTaxonomyMapper:
-    """Maps Wikidata properties to internal taxonomy."""
-
-    # Wikidata property IDs
+    BASE_URL = "https://www.wikidata.org/w/api.php"
     INSTANCE_OF = "P31"
     OCCUPATION = "P106"
     GENDER = "P21"
@@ -48,10 +54,6 @@ class WikidataTaxonomyMapper:
 
     @staticmethod
     def normalize_fact(fact: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """
-        Convert raw Wikidata fact to normalized internal attribute.
-        Returns: {"attribute_key": str, "value": Any, "confidence": float}
-        """
         property_id = fact.get("property")
         value = fact.get("value")
 
@@ -82,93 +84,53 @@ class WikidataTaxonomyMapper:
         elif property_id == WikidataTaxonomyMapper.BIRTH_YEAR:
             year = WikidataTaxonomyMapper._extract_year(value)
             if year:
-                return {
-                    "attribute_key": AttributeKey.BIRTH_YEAR,
-                    "value": year,
-                    "confidence": 0.95,
-                }
+                return {"attribute_key": AttributeKey.BIRTH_YEAR, "value": year, "confidence": 0.95}
         elif property_id == WikidataTaxonomyMapper.DEATH_YEAR:
             year = WikidataTaxonomyMapper._extract_year(value)
             if year:
-                return {
-                    "attribute_key": AttributeKey.DEATH_YEAR,
-                    "value": year,
-                    "confidence": 0.95,
-                }
-
+                return {"attribute_key": AttributeKey.DEATH_YEAR, "value": year, "confidence": 0.95}
         return None
 
     @staticmethod
     def _normalize_instance_of(value: Any) -> Optional[Dict[str, Any]]:
-        """Determine if real or fictional from instance_of."""
         if not value:
             return None
-
         entity_id = value.get("id") if isinstance(value, dict) else value
         if entity_id == WikidataTaxonomyMapper.FICTIONAL_CHARACTER:
-            return {
-                "attribute_key": AttributeKey.IS_FICTIONAL,
-                "value": True,
-                "confidence": 1.0,
-            }
+            return {"attribute_key": AttributeKey.IS_FICTIONAL, "value": True, "confidence": 1.0}
         elif entity_id == WikidataTaxonomyMapper.HUMAN:
-            return {
-                "attribute_key": AttributeKey.IS_REAL,
-                "value": True,
-                "confidence": 0.95,
-            }
-
+            return {"attribute_key": AttributeKey.IS_REAL, "value": True, "confidence": 0.95}
         return None
 
     @staticmethod
     def _normalize_occupation(value: Any) -> Optional[Dict[str, Any]]:
-        """Maps occupation to specific attributes."""
         if not value:
             return None
-
         entity_id = value.get("id") if isinstance(value, dict) else value
         occupations_map = {
-            "Q24389144": (AttributeKey.IS_ACTOR, True),  # actor
-            "Q36180": (AttributeKey.IS_MUSICIAN, True),  # musician
-            "Q11765812": (AttributeKey.IS_POLITICIAN, True),  # politician
-            "Q2066131": (AttributeKey.IS_ATHLETE, True),  # athlete
+            "Q24389144": (AttributeKey.IS_ACTOR, True),
+            "Q36180": (AttributeKey.IS_MUSICIAN, True),
+            "Q11765812": (AttributeKey.IS_POLITICIAN, True),
+            "Q2066131": (AttributeKey.IS_ATHLETE, True),
         }
-
         if entity_id in occupations_map:
             attr, val = occupations_map[entity_id]
             return {"attribute_key": attr, "value": val, "confidence": 0.9}
-
-        return {
-            "attribute_key": AttributeKey.OCCUPATION,
-            "value": entity_id,
-            "confidence": 0.8,
-        }
+        return {"attribute_key": AttributeKey.OCCUPATION, "value": entity_id, "confidence": 0.8}
 
     @staticmethod
     def _normalize_gender(value: Any) -> Optional[Dict[str, Any]]:
-        """Normalize gender."""
         if not value:
             return None
-
         entity_id = value.get("id") if isinstance(value, dict) else value
         if entity_id == WikidataTaxonomyMapper.MALE:
-            return {
-                "attribute_key": AttributeKey.GENDER,
-                "value": "male",
-                "confidence": 1.0,
-            }
+            return {"attribute_key": AttributeKey.GENDER, "value": "male", "confidence": 1.0}
         elif entity_id == WikidataTaxonomyMapper.FEMALE:
-            return {
-                "attribute_key": AttributeKey.GENDER,
-                "value": "female",
-                "confidence": 1.0,
-            }
-
+            return {"attribute_key": AttributeKey.GENDER, "value": "female", "confidence": 1.0}
         return None
 
     @staticmethod
     def _extract_year(value: Any) -> Optional[int]:
-        """Extract year from datetime string."""
         if not value:
             return None
         if isinstance(value, str):
