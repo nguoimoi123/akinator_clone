@@ -49,6 +49,7 @@ class QuestionResponse(BaseModel):
     text_en: str
     weight: float
     enabled: bool
+    is_reconsideration: bool = False
 
     class Config:
         from_attributes = True
@@ -85,6 +86,7 @@ class GameAnswerResponse(BaseModel):
     top_candidates: List[GameCandidate]
     ready_to_guess: bool
     total_candidates: int
+    is_reconsideration: bool = False
 
 
 class GuessResponse(BaseModel):

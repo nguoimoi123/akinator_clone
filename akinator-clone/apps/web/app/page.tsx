@@ -2,17 +2,18 @@
 
 export default function Home() {
   return (
-    <main className="min-h-screen flex items-center justify-center p-4">
-      <div className="text-center">
-        <h1 className="text-5xl font-bold text-purple-600 mb-4">Akinator Clone</h1>
-        <p className="text-xl text-gray-600 mb-8">
-          Think of a character, and I'll try to guess who it is!
+    <main className="min-h-screen flex items-center justify-center p-4" style={{ background: '#f5f5f5' }}>
+      <div className="bg-white rounded-xl shadow-lg p-8 w-full max-w-xl text-center">
+        <h1 className="text-4xl font-bold mb-2">🎯 Akinator Clone</h1>
+        <p className="text-gray-500 mb-8 text-lg">
+          Nghĩ đến một nhân vật, tôi sẽ đoán xem đó là ai!
         </p>
         <a
           href="/game"
-          className="inline-block px-8 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition"
+          className="inline-block px-8 py-4 text-white text-lg font-semibold rounded-lg transition-colors"
+          style={{ backgroundColor: '#007bff' }}
         >
-          Start Game
+          🚀 Bắt đầu chơi
         </a>
       </div>
     </main>

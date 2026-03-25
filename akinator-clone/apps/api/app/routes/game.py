@@ -28,8 +28,7 @@ async def start_game(request: GameStartRequest, db: Session = Depends(get_db)):
     """Start a new game."""
     game_id, session_id = GameService.start_game(db, request.user_id)
 
-    # Get first question
-    question = GameService.get_next_question(db, game_id)
+    question, _ = GameService.get_next_question(db, game_id)
     if not question:
         raise HTTPException(status_code=500, detail="No questions available")
 
@@ -37,7 +36,7 @@ async def start_game(request: GameStartRequest, db: Session = Depends(get_db)):
         game_id=str(game_id),
         session_id=session_id,
         first_question=QuestionResponse.from_orm(question),
-        total_questions_available=QuestionRepository.get_all_enabled(db).__len__(),
+        total_questions_available=len(QuestionRepository.get_all_enabled(db)),
     )
 
 
@@ -46,17 +45,14 @@ async def answer_question(request: GameAnswerRequest, db: Session = Depends(get_
     """Answer a question and get the next one."""
     game_id = int(request.game_id)
 
-    # Verify game exists
     game = GameRepository.get_by_id(db, game_id)
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
 
-    # Process answer
-    next_question, active_count, ready_to_guess = GameService.answer_question(
+    next_question, is_reconsideration, active_count, ready_to_guess = GameService.answer_question(
         db, game_id, request.question_id, request.answer
     )
 
-    # Get top candidates
     top_candidates_data = GameService.get_top_candidates(db, game_id)
     top_candidates = [
         GameCandidateSchema(
@@ -65,15 +61,20 @@ async def answer_question(request: GameAnswerRequest, db: Session = Depends(get_
         for char, score in top_candidates_data
     ]
 
-    response = GameAnswerResponse(
+    next_q_response = None
+    if next_question:
+        q_resp = QuestionResponse.from_orm(next_question)
+        q_resp.is_reconsideration = is_reconsideration
+        next_q_response = q_resp
+
+    return GameAnswerResponse(
         question_count=game.question_count,
-        next_question=QuestionResponse.from_orm(next_question) if next_question else None,
+        next_question=next_q_response,
         top_candidates=top_candidates,
         ready_to_guess=ready_to_guess,
         total_candidates=active_count,
+        is_reconsideration=is_reconsideration,
     )
-
-    return response
 
 
 @router.post("/guess", response_model=GuessResponse)
@@ -88,7 +89,6 @@ async def make_guess(game_id: str, db: Session = Depends(get_db)):
     if not char:
         raise HTTPException(status_code=500, detail="No candidates to guess")
 
-    # Calculate confidence
     candidates = GameCandidateRepository.get_active_by_game(db, game_id_int)
     confidence = 0.5
     if candidates:

@@ -7,6 +7,7 @@ export interface Question {
   text_en: string
   weight: number
   enabled: boolean
+  is_reconsideration: boolean
 }
 
 export interface Character {
@@ -29,6 +30,7 @@ export interface GameAnswerResponse {
   top_candidates: Character[]
   ready_to_guess: boolean
   total_candidates: number
+  is_reconsideration: boolean
 }
 
 export interface GuessResponse {
@@ -38,3 +40,8 @@ export interface GuessResponse {
 }
 
 export type AnswerType = 'yes' | 'no' | 'probably' | 'probably_not' | 'unknown'
+
+export interface AnsweredQuestion {
+  question: Question
+  answer: AnswerType
+}
