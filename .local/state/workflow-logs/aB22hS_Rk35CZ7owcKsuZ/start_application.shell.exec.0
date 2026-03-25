@@ -1,0 +1,14 @@
+
+> akinator-web@0.1.0 dev
+> next dev -p 5000 -H 0.0.0.0
+
+[1G[0K  [1m[38;2;173;127;168m ▲ Next.js 14.0.3[39m[22m
+   - Local:        http://localhost:5000
+   - Network:      http://0.0.0.0:5000
+
+ [32m[1m✓[22m[39m Ready in 1719ms
+ [37m[1m○[22m[39m Compiling / ...
+ [32m[1m✓[22m[39m Compiled / in 2.9s (423 modules)
+ [37m[1m○[22m[39m Compiling /game ...
+ [32m[1m✓[22m[39m Compiled /game in 927ms (629 modules)
+ [32m[1m✓[22m[39m Compiled /api/proxy/[...path] in 178ms (372 modules)
