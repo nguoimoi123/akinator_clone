@@ -1,5 +1,5 @@
 import math
-from typing import List, Dict, Set, Tuple
+from typing import List, Dict, Set, Tuple, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.models.database import GameCandidate, Question, CharacterFact

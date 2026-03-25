@@ -8,7 +8,7 @@ class Settings:
     # Database
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
-        "sqlite:///d:/Python/chatbotai/bot/bot2/akinator-clone/apps/api/akinator.db"
+        "sqlite:////home/runner/workspace/akinator.db"
     )
 
     # Redis
