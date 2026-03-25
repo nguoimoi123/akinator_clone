@@ -2,329 +2,289 @@
 
 import { useState } from 'react'
 import { gameApi } from '@/lib/api'
-import {
-  GameStartResponse,
-  GameAnswerResponse,
-  GuessResponse,
-  AnswerType,
-  Question,
-  AnsweredQuestion,
-} from '@/lib/types'
+import { GameStartResponse, GameAnswerResponse, GuessResponse, AnswerType, Question, AnsweredQuestion } from '@/lib/types'
 
-type GamePhase = 'start' | 'question' | 'result'
+type Phase = 'start' | 'loading' | 'question' | 'guessing' | 'result'
+
+const ANSWERS: { value: AnswerType; label: string; bg: string; hover: string }[] = [
+  { value: 'yes',          label: '✅ Có',             bg: '#27ae60', hover: '#1e8449' },
+  { value: 'no',           label: '❌ Không',          bg: '#e74c3c', hover: '#c0392b' },
+  { value: 'unknown',      label: '🤷 Không biết',    bg: '#7f8c8d', hover: '#626567' },
+  { value: 'probably',     label: '🟡 Có lẽ',         bg: '#d4ac0d', hover: '#b7950b' },
+  { value: 'probably_not', label: '🟠 Chắc là không', bg: '#e67e22', hover: '#ca6f1e' },
+]
 
 const ANSWER_LABELS: Record<AnswerType, string> = {
-  yes: 'Có',
-  no: 'Không',
-  probably: 'Có lẽ',
-  probably_not: 'Chắc là không',
-  unknown: 'Không biết',
+  yes: 'Có', no: 'Không', unknown: 'Không biết', probably: 'Có lẽ', probably_not: 'Chắc là không',
 }
 
 export default function GamePage() {
-  const [phase, setPhase] = useState<GamePhase>('start')
-  const [gameId, setGameId] = useState<string>('')
+  const [phase, setPhase] = useState<Phase>('start')
+  const [gameId, setGameId] = useState('')
   const [question, setQuestion] = useState<Question | null>(null)
   const [questionCount, setQuestionCount] = useState(0)
   const [totalCandidates, setTotalCandidates] = useState<number | null>(null)
   const [history, setHistory] = useState<AnsweredQuestion[]>([])
   const [guess, setGuess] = useState<GuessResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [status, setStatus] = useState<{ msg: string; type: 'info' | 'success' | 'error' } | null>(null)
-
-  const showStatus = (msg: string, type: 'info' | 'success' | 'error' = 'info') => {
-    setStatus({ msg, type })
-    setTimeout(() => setStatus(null), 3000)
-  }
+  const [error, setError] = useState<string | null>(null)
+  const [isReconsideration, setIsReconsideration] = useState(false)
 
   const startGame = async () => {
-    setLoading(true)
+    setPhase('loading')
+    setError(null)
+    setHistory([])
+    setGuess(null)
+    setQuestionCount(0)
+    setTotalCandidates(null)
+
     try {
       const data: GameStartResponse = await gameApi.start()
       setGameId(data.game_id)
       setQuestion(data.first_question)
       setQuestionCount(1)
-      setTotalCandidates(null)
-      setHistory([])
-      setGuess(null)
+      setIsReconsideration(false)
       setPhase('question')
-      showStatus('Trò chơi bắt đầu! Hãy trả lời các câu hỏi.', 'success')
-    } catch {
-      showStatus('Không thể bắt đầu trò chơi. Vui lòng thử lại.', 'error')
-    } finally {
-      setLoading(false)
+    } catch (e: any) {
+      setError('Không thể kết nối đến máy chủ. Vui lòng thử lại.')
+      setPhase('start')
     }
   }
 
   const handleAnswer = async (answer: AnswerType) => {
     if (!gameId || !question) return
-    setLoading(true)
+    setPhase('loading')
+    setError(null)
 
-    // Add to history
-    const newHistory: AnsweredQuestion[] = [...history, { question, answer }]
+    const newHistory = [...history, { question, answer }]
     setHistory(newHistory)
 
     try {
       const data: GameAnswerResponse = await gameApi.answer(gameId, question.id, answer)
-      setQuestionCount(q => q + 1)
       setTotalCandidates(data.total_candidates)
 
       if (data.ready_to_guess) {
-        // Trigger guess immediately
-        await triggerGuess()
+        setPhase('guessing')
+        await doGuess(data)
       } else if (data.next_question) {
         setQuestion(data.next_question)
-        if (data.is_reconsideration) {
-          showStatus(
-            '⚠️ Câu hỏi tiếp theo mâu thuẫn với câu trả lời trước. Hãy xem lại câu này!',
-            'info'
-          )
-        } else {
-          showStatus(`Đã ghi nhận. Còn ${data.total_candidates} nhân vật tiềm năng.`, 'success')
-        }
+        setQuestionCount(q => q + 1)
+        setIsReconsideration(data.is_reconsideration)
+        setPhase('question')
       } else {
-        showStatus('Không còn câu hỏi nào nữa.', 'info')
-        await triggerGuess()
+        setPhase('guessing')
+        await doGuess(data)
       }
     } catch {
-      showStatus('Lỗi khi xử lý câu trả lời. Thử lại.', 'error')
-      // Revert history on error
-      setHistory(history)
-    } finally {
-      setLoading(false)
+      setError('Lỗi xử lý câu trả lời. Vui lòng thử lại.')
+      setPhase('question')
     }
   }
 
-  const triggerGuess = async () => {
+  const doGuess = async (_data?: GameAnswerResponse) => {
     try {
-      const data: GuessResponse = await gameApi.guess(gameId)
-      setGuess(data)
+      const result = await gameApi.guess(gameId)
+      setGuess(result)
       setPhase('result')
-      showStatus('Trò chơi hoàn tất!', 'success')
     } catch {
-      showStatus('Lỗi khi đoán nhân vật.', 'error')
+      setError('Lỗi khi đoán nhân vật.')
+      setPhase('question')
     }
   }
 
-  const handleGuessResult = async (correct: boolean) => {
-    try {
-      await gameApi.guessFeedback(gameId, correct)
-    } catch {
-      // ignore
-    }
-    // Back to start
+  const handleFeedback = async (correct: boolean) => {
+    try { await gameApi.guessFeedback(gameId, correct) } catch {}
     setPhase('start')
   }
 
-  const statusColors = {
-    info: { bg: '#d1ecf1', color: '#0c5460', border: '#bee5eb' },
-    success: { bg: '#d4edda', color: '#155724', border: '#c3e6cb' },
-    error: { bg: '#f8d7da', color: '#721c24', border: '#f5c6cb' },
-  }
+  const progress = Math.min((questionCount / 20) * 100, 100)
 
   return (
-    <div style={{ background: '#f5f5f5', minHeight: '100vh', padding: '20px' }}>
-      <div style={{ maxWidth: 700, margin: '0 auto' }}>
-        <div className="bg-white rounded-xl shadow-lg p-6">
-          <h1 className="text-3xl font-bold mb-4">🎯 Akinator Clone</h1>
+    <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #0f0c29, #302b63, #24243e)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: 'Arial, sans-serif', padding: 16 }}>
 
-          {/* Game Status Panel */}
-          <div style={{ background: '#f8f9fa', borderRadius: 8, padding: 16, marginBottom: 20 }}>
-            <div><strong>Trạng thái:</strong> {phase === 'start' ? 'Chưa bắt đầu' : phase === 'question' ? 'Đang chơi' : 'Hoàn tất'}</div>
-            <div><strong>Số câu đã hỏi:</strong> {questionCount}</div>
-            <div><strong>Nhân vật còn lại:</strong> {totalCandidates !== null ? totalCandidates : '–'}</div>
+      {/* === START SCREEN === */}
+      {phase === 'start' && (
+        <div style={{ textAlign: 'center', maxWidth: 480, width: '100%' }}>
+          <div style={{ fontSize: 90, marginBottom: 8 }}>🧞</div>
+          <h1 style={{ color: '#fff', fontSize: 38, fontWeight: 'bold', margin: '0 0 8px' }}>Akinator</h1>
+          <p style={{ color: '#a89cc8', fontSize: 16, marginBottom: 32 }}>
+            Nghĩ đến một nhân vật thật hoặc hư cấu.<br />Tôi sẽ đoán ra người đó!
+          </p>
+          {error && (
+            <div style={{ background: '#e74c3c', color: '#fff', borderRadius: 8, padding: '10px 16px', marginBottom: 16, fontSize: 14 }}>
+              {error}
+            </div>
+          )}
+          <button onClick={startGame} style={{ background: 'linear-gradient(90deg,#f39c12,#e74c3c)', color: '#fff', border: 'none', borderRadius: 50, padding: '16px 48px', fontSize: 20, fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 20px rgba(231,76,60,0.4)' }}>
+            Bắt đầu chơi
+          </button>
+          <p style={{ color: '#6c5fa8', fontSize: 13, marginTop: 24 }}>150 nhân vật · 100 câu hỏi</p>
+        </div>
+      )}
+
+      {/* === LOADING === */}
+      {phase === 'loading' && (
+        <div style={{ textAlign: 'center', color: '#a89cc8' }}>
+          <div style={{ fontSize: 60, marginBottom: 16, animation: 'spin 1s linear infinite' }}>🧞</div>
+          <p style={{ fontSize: 18 }}>Đang suy nghĩ...</p>
+        </div>
+      )}
+
+      {/* === QUESTION SCREEN === */}
+      {phase === 'question' && question && (
+        <div style={{ width: '100%', maxWidth: 600 }}>
+          {/* Header */}
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <div style={{ fontSize: 52 }}>🧞</div>
+            <h2 style={{ color: '#fff', fontSize: 22, margin: '4px 0 0', fontWeight: 'bold' }}>Akinator</h2>
           </div>
 
-          {/* Status Message */}
-          {status && (
-            <div style={{
-              ...statusColors[status.type],
-              borderRadius: 6,
-              padding: '10px 14px',
-              marginBottom: 16,
-              border: `1px solid ${statusColors[status.type].border}`,
-              fontSize: 14,
-            }}>
-              {status.msg}
+          {/* Stats bar */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#a89cc8', fontSize: 13, marginBottom: 10, padding: '0 4px' }}>
+            <span>Câu hỏi #{questionCount}</span>
+            {totalCandidates !== null && <span>Còn {totalCandidates} ứng viên</span>}
+          </div>
+
+          {/* Progress bar */}
+          <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 99, height: 6, marginBottom: 20, overflow: 'hidden' }}>
+            <div style={{ background: 'linear-gradient(90deg,#f39c12,#e74c3c)', height: '100%', width: `${progress}%`, transition: 'width 0.4s' }} />
+          </div>
+
+          {/* Reconsideration banner */}
+          {isReconsideration && (
+            <div style={{ background: 'rgba(243,156,18,0.2)', border: '1px solid #f39c12', borderRadius: 8, padding: '10px 14px', marginBottom: 14, color: '#f39c12', fontSize: 14 }}>
+              ⚠️ Câu trả lời này có thể mâu thuẫn với câu trước. Hãy xem lại!
             </div>
           )}
 
-          {/* Start Section */}
-          {phase === 'start' && (
-            <div className="text-center py-4">
-              <p className="text-gray-500 mb-6">Hãy nghĩ đến một nhân vật (thật hoặc hư cấu), tôi sẽ cố gắng đoán!</p>
+          {/* Question card */}
+          <div style={{ background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 16, padding: '28px 24px', marginBottom: 20 }}>
+            <p style={{ color: '#e0d7f5', fontSize: 22, fontWeight: 500, margin: 0, lineHeight: 1.4, textAlign: 'center' }}>
+              {question.text_vi}
+            </p>
+          </div>
+
+          {/* Answer buttons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {ANSWERS.map(({ value, label, bg }) => (
               <button
-                onClick={startGame}
-                disabled={loading}
+                key={value}
+                onClick={() => handleAnswer(value)}
                 style={{
-                  background: loading ? '#aaa' : '#007bff',
-                  color: 'white',
-                  padding: '14px 32px',
-                  fontSize: 18,
+                  background: bg,
+                  color: '#fff',
                   border: 'none',
-                  borderRadius: 8,
-                  cursor: loading ? 'not-allowed' : 'pointer',
+                  borderRadius: 10,
+                  padding: '13px 20px',
+                  fontSize: 16,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'transform 0.1s, opacity 0.1s',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
                 }}
+                onMouseOver={e => { (e.currentTarget as HTMLElement).style.transform = 'scale(1.02)' }}
+                onMouseOut={e => { (e.currentTarget as HTMLElement).style.transform = 'scale(1)' }}
               >
-                {loading ? 'Đang tải...' : '🚀 Bắt đầu trò chơi mới'}
+                {label}
               </button>
+            ))}
+          </div>
+
+          {/* History */}
+          {history.length > 0 && (
+            <div style={{ marginTop: 24, borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 16 }}>
+              <p style={{ color: '#6c5fa8', fontSize: 13, marginBottom: 8 }}>Câu trả lời gần đây:</p>
+              {history.slice(-4).map((item, i) => (
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 13 }}>
+                  <span style={{ color: '#a89cc8' }}>{item.question.text_vi}</span>
+                  <span style={{ color: '#f39c12', fontWeight: 600, marginLeft: 12, flexShrink: 0 }}>{ANSWER_LABELS[item.answer]}</span>
+                </div>
+              ))}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Question Section */}
-          {phase === 'question' && question && (
-            <div>
-              {question.is_reconsideration && (
-                <div style={{
-                  background: '#fff3cd',
-                  border: '1px solid #ffc107',
-                  borderRadius: 8,
-                  padding: '12px 16px',
-                  marginBottom: 16,
-                  color: '#856404',
-                  fontWeight: 500,
-                }}>
-                  ⚠️ Câu trả lời này có thể mâu thuẫn với câu hỏi sau. Vui lòng xem lại:
-                </div>
-              )}
+      {/* === GUESSING === */}
+      {phase === 'guessing' && (
+        <div style={{ textAlign: 'center', color: '#a89cc8' }}>
+          <div style={{ fontSize: 70, marginBottom: 16 }}>🔮</div>
+          <p style={{ fontSize: 20, color: '#fff' }}>Tôi đang đoán...</p>
+        </div>
+      )}
 
-              <div style={{ fontSize: 22, margin: '16px 0 24px', color: '#333', fontWeight: 500 }}>
-                {question.text_vi}
-              </div>
+      {/* === RESULT SCREEN === */}
+      {phase === 'result' && guess && (
+        <div style={{ width: '100%', maxWidth: 520, textAlign: 'center' }}>
+          <div style={{ fontSize: 60, marginBottom: 12 }}>🎉</div>
+          <h2 style={{ color: '#f39c12', fontSize: 22, margin: '0 0 6px' }}>Tôi nghĩ đó là...</h2>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {([
-                  { answer: 'yes' as AnswerType, label: 'Có 👍', bg: '#4CAF50', hover: '#45a049' },
-                  { answer: 'no' as AnswerType, label: 'Không 👎', bg: '#f44336', hover: '#da190b' },
-                  { answer: 'probably' as AnswerType, label: 'Có lẽ 🤔', bg: '#2196F3', hover: '#1976D2' },
-                  { answer: 'probably_not' as AnswerType, label: 'Chắc là không 😐', bg: '#ff9800', hover: '#e68900' },
-                  { answer: 'unknown' as AnswerType, label: 'Không biết ❓', bg: '#9e9e9e', hover: '#757575' },
-                ] as const).map(({ answer, label, bg }) => (
-                  <button
-                    key={answer}
-                    onClick={() => handleAnswer(answer)}
-                    disabled={loading}
-                    style={{
-                      background: loading ? '#aaa' : bg,
-                      color: 'white',
-                      padding: '12px 20px',
-                      fontSize: 16,
-                      border: 'none',
-                      borderRadius: 6,
-                      cursor: loading ? 'not-allowed' : 'pointer',
-                      textAlign: 'left',
-                      transition: 'background-color 0.2s',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Answer History */}
-              {history.length > 0 && (
-                <div style={{ marginTop: 24 }}>
-                  <h3 style={{ fontSize: 14, color: '#888', marginBottom: 8 }}>Câu trả lời trước đó:</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {history.slice(-5).map((item, idx) => (
-                      <div key={idx} style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: 13,
-                        padding: '6px 10px',
-                        background: '#f8f9fa',
-                        borderRadius: 4,
-                        color: '#555',
-                      }}>
-                        <span>{item.question.text_vi}</span>
-                        <span style={{ fontWeight: 600, color: '#333' }}>{ANSWER_LABELS[item.answer]}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+          <div style={{ background: 'rgba(255,255,255,0.07)', border: '2px solid rgba(243,156,18,0.5)', borderRadius: 16, padding: '28px 24px', margin: '16px 0 20px' }}>
+            <div style={{ fontSize: 38, fontWeight: 'bold', color: '#fff', marginBottom: 16 }}>
+              {guess.character_name}
             </div>
-          )}
 
-          {/* Result Section */}
-          {phase === 'result' && guess && (
-            <div>
-              <h2 className="text-2xl font-bold text-center mb-2">🎉 Trò chơi hoàn tất!</h2>
-
+            <p style={{ color: '#a89cc8', fontSize: 14, marginBottom: 10 }}>Độ tự tin</p>
+            <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 99, height: 14, overflow: 'hidden', marginBottom: 8 }}>
               <div style={{
-                background: '#f8f9fa',
-                borderRadius: 10,
-                padding: 24,
-                textAlign: 'center',
-                margin: '16px 0',
-              }}>
-                <div style={{ fontSize: 14, color: '#888', marginBottom: 8 }}>Tôi nghĩ đó là:</div>
-                <div style={{ fontSize: 32, fontWeight: 'bold', color: '#007bff', marginBottom: 12 }}>
-                  {guess.character_name}
-                </div>
-                <div style={{ fontSize: 14, color: '#666', marginBottom: 8 }}>Độ tự tin</div>
-                <div style={{
-                  background: '#e9ecef',
-                  borderRadius: 99,
-                  height: 16,
-                  overflow: 'hidden',
-                  margin: '0 auto',
-                  maxWidth: 300,
-                }}>
-                  <div style={{
-                    background: '#007bff',
-                    height: '100%',
-                    width: `${Math.round(guess.confidence * 100)}%`,
-                    transition: 'width 0.8s ease',
-                  }} />
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#007bff', marginTop: 8 }}>
-                  {Math.round(guess.confidence * 100)}%
-                </div>
-              </div>
+                background: 'linear-gradient(90deg,#f39c12,#e74c3c)',
+                height: '100%',
+                width: `${Math.round(guess.confidence * 100)}%`,
+                transition: 'width 1s ease',
+                borderRadius: 99,
+              }} />
+            </div>
+            <div style={{ color: '#f39c12', fontSize: 28, fontWeight: 'bold' }}>
+              {Math.round(guess.confidence * 100)}%
+            </div>
+          </div>
 
-              <p className="text-center text-gray-600 mb-4">Tôi đoán đúng không?</p>
+          <p style={{ color: '#a89cc8', marginBottom: 20, fontSize: 16 }}>Tôi đoán đúng không?</p>
 
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 16 }}>
-                <button
-                  onClick={() => handleGuessResult(true)}
-                  style={{
-                    background: '#4CAF50', color: 'white',
-                    padding: '12px 28px', fontSize: 16, border: 'none',
-                    borderRadius: 6, cursor: 'pointer',
-                  }}
-                >
-                  ✓ Đúng rồi!
-                </button>
-                <button
-                  onClick={() => handleGuessResult(false)}
-                  style={{
-                    background: '#f44336', color: 'white',
-                    padding: '12px 28px', fontSize: 16, border: 'none',
-                    borderRadius: 6, cursor: 'pointer',
-                  }}
-                >
-                  ✗ Sai rồi
-                </button>
-              </div>
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 16 }}>
+            <button
+              onClick={() => handleFeedback(true)}
+              style={{ background: '#27ae60', color: '#fff', border: 'none', borderRadius: 50, padding: '12px 32px', fontSize: 16, fontWeight: 'bold', cursor: 'pointer' }}
+            >
+              ✅ Đúng rồi!
+            </button>
+            <button
+              onClick={() => handleFeedback(false)}
+              style={{ background: '#e74c3c', color: '#fff', border: 'none', borderRadius: 50, padding: '12px 32px', fontSize: 16, fontWeight: 'bold', cursor: 'pointer' }}
+            >
+              ❌ Sai rồi
+            </button>
+          </div>
 
-              <div className="text-center">
-                <button
-                  onClick={startGame}
-                  disabled={loading}
-                  style={{
-                    background: '#007bff', color: 'white',
-                    padding: '12px 24px', fontSize: 16, border: 'none',
-                    borderRadius: 6, cursor: 'pointer', marginTop: 8,
-                  }}
-                >
-                  🔄 Chơi lại
-                </button>
+          <button
+            onClick={startGame}
+            style={{ background: 'transparent', color: '#6c5fa8', border: '1px solid #6c5fa8', borderRadius: 50, padding: '10px 28px', fontSize: 14, cursor: 'pointer' }}
+          >
+            🔄 Chơi lại
+          </button>
+
+          {/* Summary */}
+          {history.length > 0 && (
+            <div style={{ marginTop: 28, textAlign: 'left', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 20 }}>
+              <p style={{ color: '#6c5fa8', fontSize: 13, marginBottom: 10 }}>Tóm tắt {history.length} câu đã hỏi:</p>
+              <div style={{ maxHeight: 180, overflowY: 'auto' }}>
+                {history.map((item, i) => (
+                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 13 }}>
+                    <span style={{ color: '#a89cc8' }}>{i + 1}. {item.question.text_vi}</span>
+                    <span style={{ color: '#f39c12', fontWeight: 600, marginLeft: 12, flexShrink: 0 }}>{ANSWER_LABELS[item.answer]}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
         </div>
-      </div>
+      )}
+
+      <style jsx global>{`
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        * { box-sizing: border-box; }
+        button:active { transform: scale(0.97) !important; }
+      `}</style>
     </div>
   )
 }

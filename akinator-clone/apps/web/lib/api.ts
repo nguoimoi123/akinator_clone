@@ -6,10 +6,9 @@ import {
   AnswerType,
 } from './types'
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-
+// All requests go through the Next.js proxy (/api/proxy → localhost:8000)
 const api: AxiosInstance = axios.create({
-  baseURL: `${apiUrl}/api`,
+  baseURL: '/api/proxy',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -17,7 +16,7 @@ const api: AxiosInstance = axios.create({
 
 export const gameApi = {
   start: async (): Promise<GameStartResponse> => {
-    const response = await api.post('/game/start', {})
+    const response = await api.post('/game/start', { user_id: 'player_' + Date.now() })
     return response.data
   },
 

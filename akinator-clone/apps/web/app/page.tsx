@@ -1,21 +1,50 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
+
 export default function Home() {
+  const router = useRouter()
+
   return (
-    <main className="min-h-screen flex items-center justify-center p-4" style={{ background: '#f5f5f5' }}>
-      <div className="bg-white rounded-xl shadow-lg p-8 w-full max-w-xl text-center">
-        <h1 className="text-4xl font-bold mb-2">🎯 Akinator Clone</h1>
-        <p className="text-gray-500 mb-8 text-lg">
-          Nghĩ đến một nhân vật, tôi sẽ đoán xem đó là ai!
-        </p>
-        <a
-          href="/game"
-          className="inline-block px-8 py-4 text-white text-lg font-semibold rounded-lg transition-colors"
-          style={{ backgroundColor: '#007bff' }}
-        >
-          🚀 Bắt đầu chơi
-        </a>
-      </div>
-    </main>
+    <div style={{
+      minHeight: '100vh',
+      background: 'linear-gradient(135deg, #0f0c29, #302b63, #24243e)',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      fontFamily: 'Arial, sans-serif',
+      textAlign: 'center',
+      padding: 24,
+    }}>
+      <div style={{ fontSize: 100, marginBottom: 12 }}>🧞</div>
+      <h1 style={{ color: '#fff', fontSize: 42, fontWeight: 'bold', margin: '0 0 8px' }}>Akinator</h1>
+      <p style={{ color: '#a89cc8', fontSize: 17, margin: '0 0 40px', lineHeight: 1.5 }}>
+        Nghĩ đến một nhân vật thật hoặc hư cấu.<br />
+        Tôi sẽ đoán ra người đó!
+      </p>
+
+      <button
+        onClick={() => router.push('/game')}
+        style={{
+          background: 'linear-gradient(90deg, #f39c12, #e74c3c)',
+          color: '#fff',
+          border: 'none',
+          borderRadius: 50,
+          padding: '18px 60px',
+          fontSize: 22,
+          fontWeight: 'bold',
+          cursor: 'pointer',
+          boxShadow: '0 4px 24px rgba(231,76,60,0.45)',
+          letterSpacing: 1,
+        }}
+      >
+        Bắt đầu chơi
+      </button>
+
+      <p style={{ color: '#6c5fa8', fontSize: 13, marginTop: 32 }}>
+        150 nhân vật · 100 câu hỏi · Tiếng Việt
+      </p>
+    </div>
   )
 }
