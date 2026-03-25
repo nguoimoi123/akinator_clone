@@ -1,0 +1,20 @@
+{
+  "name": "akinator-clone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An MVP Akinator-like game using Wikidata",
+  "scripts": {
+    "dev:web": "cd apps/web && npm run dev",
+    "dev:api": "cd apps/api && python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "build:web": "cd apps/web && npm run build",
+    "lint": "cd apps/web && npm run lint",
+    "test": "cd apps/api && pytest",
+    "db:migrate": "cd apps/api && alembic upgrade head",
+    "db:seed": "cd apps/api && python -m app.jobs.seed_data",
+    "ingest:wikidata": "cd apps/api && python -m app.jobs.wikidata_ingestion"
+  },
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ]
+}

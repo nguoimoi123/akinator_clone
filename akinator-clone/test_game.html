@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akinator Game Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .question {
+            font-size: 24px;
+            margin: 20px 0;
+            color: #333;
+        }
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .yes-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .yes-btn:hover {
+            background-color: #45a049;
+        }
+        .no-btn {
+            background-color: #f44336;
+            color: white;
+        }
+        .no-btn:hover {
+            background-color: #da190b;
+        }
+        .dontknow-btn {
+            background-color: #ff9800;
+            color: white;
+        }
+        .dontknow-btn:hover {
+            background-color: #e68900;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .game-info {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .start-btn {
+            background-color: #007bff;
+            color: white;
+            padding: 15px 30px;
+            font-size: 18px;
+        }
+        .start-btn:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 Akinator Game Test</h1>
+        <div class="game-info">
+            <strong>Game Status:</strong> <span id="gameStatus">Not started</span><br>
+            <strong>Questions Asked:</strong> <span id="questionsAsked">0</span><br>
+            <strong>Characters Remaining:</strong> <span id="charactersLeft">-</span>
+        </div>
+
+        <div id="startSection">
+            <button class="start-btn" onclick="startGame()">🚀 Start New Game</button>
+        </div>
+
+        <div id="gameSection" style="display: none;">
+            <div class="question" id="questionText">Loading question...</div>
+            <div class="buttons">
+                <button class="yes-btn" onclick="answerQuestion('yes')">Yes 👍</button>
+                <button class="no-btn" onclick="answerQuestion('no')">No 👎</button>
+                <button class="dontknow-btn" onclick="answerQuestion('unknown')">Don't Know 🤔</button>
+            </div>
+        </div>
+
+        <div id="resultSection" style="display: none;">
+            <h2>🎉 Game Complete!</h2>
+            <div id="resultText"></div>
+            <button class="start-btn" onclick="startGame()" style="margin-top: 20px;">Play Again 🔄</button>
+        </div>
+
+        <div class="status" id="statusMessage" style="display: none;"></div>
+    </div>
+
+    <script>
+        let currentGameId = null;
+        let currentSessionId = null;
+        let questionsAsked = 0;
+
+        async function startGame() {
+            try {
+                showStatus('Starting new game...', 'info');
+                const response = await fetch('http://localhost:8001/api/game/start', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ user_id: 'web_test_' + Date.now() })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    currentGameId = data.game_id;
+                    currentSessionId = data.session_id;
+                    questionsAsked = 1;
+
+                    document.getElementById('gameStatus').textContent = 'In Progress';
+                    document.getElementById('questionsAsked').textContent = questionsAsked;
+                    document.getElementById('charactersLeft').textContent = '50 (initial)';
+
+                    document.getElementById('questionText').textContent = data.first_question.text_en;
+                    document.getElementById('questionText').dataset.questionId = data.first_question.id;
+                    document.getElementById('startSection').style.display = 'none';
+                    document.getElementById('gameSection').style.display = 'block';
+                    document.getElementById('resultSection').style.display = 'none';
+
+                    showStatus('Game started! Answer the questions below.', 'success');
+                } else {
+                    showStatus('Error starting game: ' + data.detail, 'error');
+                }
+            } catch (error) {
+                showStatus('Network error: ' + error.message, 'error');
+            }
+        }
+
+        async function answerQuestion(answer) {
+            try {
+                showStatus('Submitting answer...', 'info');
+
+                const response = await fetch('http://localhost:8001/api/game/answer', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        game_id: currentGameId,
+                        question_id: document.querySelector('.question').dataset.questionId || 1,
+                        answer: answer
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    questionsAsked++;
+                    document.getElementById('questionsAsked').textContent = questionsAsked;
+                    document.getElementById('charactersLeft').textContent = data.active_candidate_count;
+
+                    if (data.next_question) {
+                        document.getElementById('questionText').textContent = data.next_question.text_en;
+                        document.getElementById('questionText').dataset.questionId = data.next_question.id;
+                        showStatus(`Answer recorded. ${data.total_candidates} characters remaining.`, 'success');
+                    } else if (data.ready_to_guess) {
+                        // Game is ready to guess
+                        showGuess(data.top_candidates[0]);
+                    } else {
+                        showStatus('No more questions available.', 'info');
+                    }
+                } else {
+                    showStatus('Error: ' + data.detail, 'error');
+                }
+            } catch (error) {
+                showStatus('Network error: ' + error.message, 'error');
+            }
+        }
+
+        function showGuess(candidate) {
+            document.getElementById('gameSection').style.display = 'none';
+            document.getElementById('resultSection').style.display = 'block';
+
+            let resultHtml = `<h3>I think it's: ${candidate.name}</h3>`;
+            resultHtml += `<p><strong>Confidence:</strong> ${(candidate.score * 100).toFixed(1)}%</p>`;
+
+            document.getElementById('resultText').innerHTML = resultHtml;
+            showStatus('Game complete! Check the result above.', 'success');
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.textContent = message;
+            statusDiv.className = 'status ' + type;
+            statusDiv.style.display = 'block';
+
+            setTimeout(() => {
+                statusDiv.style.display = 'none';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
